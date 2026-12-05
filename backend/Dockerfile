@@ -21,4 +21,4 @@ COPY --from=builder /app/prisma ./prisma
 EXPOSE 5000
 
 ENV PORT=5000
-CMD ["sh", "-c", "npx prisma db push --skip-generate && node dist/prisma/seed.js && node dist/main.js"]
+CMD ["sh", "-c", "node dist/prisma/migrate-verif-enum.js && npx prisma db push --skip-generate && node dist/prisma/seed.js && node dist/main.js"]

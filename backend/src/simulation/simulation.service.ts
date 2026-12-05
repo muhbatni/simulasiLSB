@@ -206,9 +206,9 @@ export class SimulationService {
       module: 'Verifikasi Keaslian',
       scenario: 'Verifikasi e-sertifikat stego asli',
       inputDescription: 'Unggah berkas PNG stego hasil terbitan sistem',
-      expectedOutput: "Sistem mengekstrak data, mencocokkan hash, dan menampilkan status: 'Valid'",
+      expectedOutput: "Sistem mengekstrak data, mencocokkan hash, dan menampilkan status: 'ASLI_TERVERIFIKASI'",
       actualOutput: `Status: ${verifValidRes.status} (${verifValidRes.message}) - Hash Match: ${verifValidRes.hashMatch}`,
-      status: verifValidRes.isValid ? 'PASSED' : 'FAILED',
+      status: verifValidRes.isValid && verifValidRes.status === 'ASLI_TERVERIFIKASI' ? 'PASSED' : 'FAILED',
       executionTimeMs: Number((performance.now() - t8Start).toFixed(2)),
     });
 
@@ -218,13 +218,13 @@ export class SimulationService {
     const verifTamperedRes = await this.lsbService.extractAndVerify(tamperedBuffer);
     const tamperDetected =
       !verifTamperedRes.isValid &&
-      (verifTamperedRes.status === 'MANIPULASI_TERDETEKSI' || !verifTamperedRes.hashMatch);
+      verifTamperedRes.status === 'MANIPULASI_TERDETEKSI';
     results.push({
       id: 9,
       module: 'Deteksi Manipulasi',
       scenario: 'Verifikasi sertifikat yang diubah visualnya',
       inputDescription: 'Unggah berkas PNG yang telah diubah pikselnya',
-      expectedOutput: "Hash tidak cocok, sistem menampilkan status: 'Manipulasi Terdeteksi'",
+      expectedOutput: "Hash tidak cocok, sistem menampilkan status: 'MANIPULASI_TERDETEKSI'",
       actualOutput: `Status: ${verifTamperedRes.status} (${verifTamperedRes.message})`,
       status: tamperDetected ? 'PASSED' : 'FAILED',
       executionTimeMs: Number((performance.now() - t9Start).toFixed(2)),
@@ -380,7 +380,7 @@ export class SimulationService {
       if (stegoBuffer) {
         try {
           const verifRes = await this.lsbService.extractAndVerify(stegoBuffer);
-          if (verifRes.isValid && verifRes.status === 'ASLI_VALID') {
+          if (verifRes.isValid && verifRes.status === 'ASLI_TERVERIFIKASI') {
             verifSuccess = true;
             verifSuccessCount++;
           }
@@ -526,7 +526,7 @@ export class SimulationService {
     const canvasTampered = v4.canvasHash !== embed.canvasHash;
     const v4Valid = v4.isValid && !canvasTampered;
     const v4Status = canvasTampered
-      ? 'Peringatan: Integritas Citra Telah Rusak (Manipulasi visual kanvas terdeteksi)'
+      ? 'Manipulasi Terdeteksi: Integritas citra telah rusak (manipulasi visual kanvas terdeteksi)'
       : v4.message;
 
     // 5. Skenario 5: Konversi berkas PNG stego ke JPEG (kompresi lossy)

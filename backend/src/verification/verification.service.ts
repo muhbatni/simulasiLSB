@@ -41,7 +41,7 @@ export class VerificationService {
             result.isValid = false;
             result.status = 'MANIPULASI_TERDETEKSI';
             result.message =
-              'Peringatan: Sertifikat telah dicabut dan dinyatakan tidak berlaku lagi oleh universitas.';
+              'Manipulasi Terdeteksi: Sertifikat telah dicabut dan dinyatakan tidak berlaku lagi.';
             detailMessage = 'Status di basis data: DICABUT';
           } else if (
             dbCert.sha256Hash &&
@@ -57,36 +57,44 @@ export class VerificationService {
                 result.isValid = false;
                 result.status = 'MANIPULASI_TERDETEKSI';
                 result.message =
-                  'Peringatan: Integritas Citra Telah Rusak (Manipulasi visual kanvas terdeteksi)';
+                  'Manipulasi Terdeteksi: Integritas citra telah rusak (manipulasi visual kanvas terdeteksi).';
                 detailMessage = 'Canvas hash tidak cocok dengan rekaman basis data resmi';
               } else {
                 isOfficialDbRegistered = true;
+                result.status = 'ASLI_TERVERIFIKASI';
                 result.message =
-                  'Sertifikat Asli & Terverifikasi (Integritas Terjaga - Terdaftar Resmi di Basis Data)';
+                  'Asli Terverifikasi (Integritas Terjaga & Terdaftar Resmi di Basis Data)';
                 detailMessage = 'Terverifikasi cocok dengan rekaman basis data resmi';
               }
             } else {
               isOfficialDbRegistered = true;
+              result.status = 'ASLI_TERVERIFIKASI';
               result.message =
-                'Sertifikat Asli & Terverifikasi (Integritas Terjaga - Terdaftar Resmi di Basis Data)';
+                'Asli Terverifikasi (Integritas Terjaga & Terdaftar Resmi di Basis Data)';
               detailMessage = 'Terverifikasi cocok dengan rekaman basis data resmi';
             }
           } else {
             result.isValid = false;
             result.status = 'MANIPULASI_TERDETEKSI';
             result.message =
-              'Peringatan: Hash citra tidak sesuai dengan rekaman hash resmi di basis data universitas.';
+              'Manipulasi Terdeteksi: Hash citra tidak sesuai dengan rekaman hash resmi di basis data.';
             detailMessage = 'Hash mismatch dengan tabel Certificates';
           }
         } else {
-          // Hash internal payload valid, namun nomor tidak tercatat di DB
+          // Hash internal payload valid, namun nomor tidak tercatat di DB -> Indikasi sertifikat tiruan / telah dihapus
           isOfficialDbRegistered = false;
+          result.isValid = false;
+          result.status = 'MANIPULASI_TERDETEKSI';
           result.message =
-            'Peringatan: Struktur dan hash internal valid, namun TIDAK TERDAFTAR di basis data resmi penerbit (indikasi sertifikat tiruan pihak luar).';
+            'Manipulasi Terdeteksi: Sertifikat tidak terdaftar pada basis data resmi penerbit.';
           detailMessage = 'Nomor sertifikat tidak ditemukan di basis data resmi';
         }
       } catch (err: any) {
         this.logger.warn(`Pengecekan basis data gagal: ${err.message}`);
+        result.isValid = false;
+        result.status = 'MANIPULASI_TERDETEKSI';
+        result.message =
+          'Manipulasi Terdeteksi: Gagal memvalidasi keberadaan sertifikat di basis data resmi.';
         detailMessage = 'Basis data tidak dapat diakses untuk pencocokan';
       }
     }
@@ -208,17 +216,14 @@ export class VerificationService {
 
   async getStats() {
     try {
-      const [total, valid, manipulated, invalidFormat, issuedCerts, totalEvents] =
+      const [total, valid, manipulated, issuedCerts, totalEvents] =
         await Promise.all([
           this.prisma.verificationLog.count(),
           this.prisma.verificationLog.count({
-            where: { verificationStatus: 'ASLI_VALID' },
+            where: { verificationStatus: 'ASLI_TERVERIFIKASI' },
           }),
           this.prisma.verificationLog.count({
             where: { verificationStatus: 'MANIPULASI_TERDETEKSI' },
-          }),
-          this.prisma.verificationLog.count({
-            where: { verificationStatus: 'FORMAT_TIDAK_VALID' },
           }),
           this.prisma.certificate.count({
             where: { status: 'TERBIT' },
@@ -230,7 +235,6 @@ export class VerificationService {
         totalVerifications: total,
         validCount: valid,
         manipulatedCount: manipulated,
-        invalidFormatCount: invalidFormat,
         totalCertificatesIssued: issuedCerts,
         totalEvents,
       };
@@ -239,7 +243,6 @@ export class VerificationService {
         totalVerifications: 0,
         validCount: 0,
         manipulatedCount: 0,
-        invalidFormatCount: 0,
         totalCertificatesIssued: 0,
         totalEvents: 0,
       };

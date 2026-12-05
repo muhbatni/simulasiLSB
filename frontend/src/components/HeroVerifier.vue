@@ -6,7 +6,6 @@ import {
   UploadCloud,
   ShieldCheck,
   AlertTriangle,
-  FileX,
   KeyRound,
   Sparkles,
   ArrowRight,
@@ -51,10 +50,6 @@ const processFile = (file) => {
   errorMessage.value = ''
   verificationResult.value = null
 
-  if (!file.name.toLowerCase().endsWith('.png') && file.type !== 'image/png') {
-    errorMessage.value = 'Peringatan: Format berkas harus PNG lossless untuk menjamin integritas steganografi LSB!'
-  }
-
   selectedFile.value = file
   const reader = new FileReader()
   reader.onload = (e) => {
@@ -87,7 +82,7 @@ const verifyCertificate = async () => {
 
     verificationResult.value = response.data
 
-    if (response.data.isValid && response.data.status === 'ASLI_VALID') {
+    if (response.data.isValid && response.data.status === 'ASLI_TERVERIFIKASI') {
       confetti({
         particleCount: 80,
         spread: 70,
@@ -312,31 +307,18 @@ const loadSampleCertificate = async (type = 'valid') => {
             <span>{{ errorMessage }}</span>
           </div>
 
-          <!-- Results Display Card -->
+          <!-- Results Display Card (Hanya 2 Output: ASLI TERVERIFIKASI atau MANIPULASI TERDETEKSI) -->
           <div v-if="verificationResult" class="verification-outcome-box" :class="verificationResult.status">
             <!-- Authentic Certificate -->
-            <template v-if="verificationResult.status === 'ASLI_VALID'">
-              <div
-                class="outcome-header"
-                :class="verificationResult.isOfficialDbRegistered !== false ? 'outcome-valid' : 'outcome-tampered'"
-              >
-                <div
-                  class="outcome-icon"
-                  :class="verificationResult.isOfficialDbRegistered !== false ? 'valid-icon' : 'tampered-icon'"
-                >
+            <template v-if="verificationResult.status === 'ASLI_TERVERIFIKASI'">
+              <div class="outcome-header outcome-valid">
+                <div class="outcome-icon valid-icon">
                   <ShieldCheck :size="26" />
                 </div>
                 <div>
-                  <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px;">
-                    <h4 class="outcome-title">
-                      {{ verificationResult.isOfficialDbRegistered !== false ? 'SERTIFIKAT ASLI & TERVERIFIKASI' : 'STRUKTUR HASH VALID (TIDAK TERDAFTAR DI DB)' }}
-                    </h4>
-                    <span
-                      class="badge"
-                      :class="verificationResult.isOfficialDbRegistered !== false ? 'badge-valid' : 'badge-brand'"
-                    >
-                      {{ verificationResult.isOfficialDbRegistered !== false ? 'Terdaftar Resmi di DB (F-10)' : 'Tidak Tercatat di DB (F-10)' }}
-                    </span>
+                  <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px; flex-wrap: wrap;">
+                    <h4 class="outcome-title">ASLI TERVERIFIKASI</h4>
+                    <span class="badge badge-valid">Terdaftar Resmi di DB</span>
                   </div>
                   <p class="outcome-sub">{{ verificationResult.message }}</p>
                 </div>
@@ -381,12 +363,7 @@ const loadSampleCertificate = async (type = 'valid') => {
                 </div>
                 <div v-if="verificationResult.canvasHash" class="seal-top" style="margin-top: 14px;">
                   <span class="seal-title">Canvas Hash Piksel (Integritas Visual Kanvas):</span>
-                  <span
-                    class="badge"
-                    :class="verificationResult.canvasHashMatch !== false ? 'badge-valid' : 'badge-tampered'"
-                  >
-                    {{ verificationResult.canvasHashMatch !== false ? 'KANVAS ASLI & COCOK' : 'MANIPULASI KANVAS TERDETEKSI' }}
-                  </span>
+                  <span class="badge badge-valid">KANVAS ASLI &amp; COCOK</span>
                 </div>
                 <div v-if="verificationResult.canvasHash" class="code-box seal-code font-mono">
                   {{ verificationResult.canvasHash }}
@@ -400,21 +377,24 @@ const loadSampleCertificate = async (type = 'valid') => {
               </div>
             </template>
 
-            <!-- Tampered Certificate -->
-            <template v-else-if="verificationResult.status === 'MANIPULASI_TERDETEKSI'">
+            <!-- Manipulated / Tampered Certificate -->
+            <template v-else>
               <div class="outcome-header outcome-tampered">
                 <div class="outcome-icon tampered-icon">
                   <AlertTriangle :size="26" />
                 </div>
                 <div>
-                  <h4 class="outcome-title">PERINGATAN: TERINDIKASI MANIPULASI!</h4>
+                  <div style="display: flex; align-items: center; gap: 8px; margin-bottom: 4px; flex-wrap: wrap;">
+                    <h4 class="outcome-title">MANIPULASI TERDETEKSI</h4>
+                    <span class="badge badge-manipulated">Tidak Valid</span>
+                  </div>
                   <p class="outcome-sub">{{ verificationResult.message }}</p>
                 </div>
               </div>
 
               <p class="tamper-body-text">
-                Sistem mendeteksi inkonsistensi matematis antara hash SHA-256 tersimpan dengan nilai bit yang diekstrak.
-                Sesuai karakteristik <strong>Avalanche Effect</strong>, manipulasi sekecil 1 bit pada nama atau stempel mengakibatkan kegagalan verifikasi keaslian dokumen.
+                Sistem mendeteksi inkonsistensi integritas steganografi LSB atau hash SHA-256 pada berkas yang diunggah.
+                Modifikasi piksel, perubahan teks, pengubahan format non-lossless, atau dokumen yang tidak tercatat di basis data resmi akan membatalkan keaslian sertifikat.
               </p>
 
               <div v-if="verificationResult.storedHash" class="tamper-hashes-diff">
@@ -425,19 +405,6 @@ const loadSampleCertificate = async (type = 'valid') => {
                 <div class="th-row">
                   <span class="th-k">Hash Kalkulasi Ulang:</span>
                   <span class="th-v font-mono text-danger">{{ verificationResult.recomputedHash }}</span>
-                </div>
-              </div>
-            </template>
-
-            <!-- Invalid Format -->
-            <template v-else>
-              <div class="outcome-header outcome-tampered">
-                <div class="outcome-icon tampered-icon">
-                  <FileX :size="26" />
-                </div>
-                <div>
-                  <h4 class="outcome-title">FORMAT BERKAS TIDAK VALID</h4>
-                  <p class="outcome-sub">{{ verificationResult.message }}</p>
                 </div>
               </div>
             </template>
@@ -803,7 +770,7 @@ const loadSampleCertificate = async (type = 'valid') => {
   to { opacity: 1; transform: translateY(0); }
 }
 
-.verification-outcome-box.ASLI_VALID {
+.verification-outcome-box.ASLI_TERVERIFIKASI {
   border-color: rgba(16, 185, 129, 0.45);
   background: linear-gradient(180deg, rgba(16, 185, 129, 0.1) 0%, rgba(14, 11, 13, 0.9) 100%);
 }

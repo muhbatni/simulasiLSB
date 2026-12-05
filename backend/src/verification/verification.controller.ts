@@ -56,16 +56,6 @@ export class VerificationController {
     const ipAddress = extractClientIp(req);
     this.checkRateLimit(ipAddress);
 
-    // Cek magic bytes PNG (89 50 4E 47 0D 0A 1A 0A)
-    if (!this.lsbService.isPng(file.buffer)) {
-      return {
-        status: 'FORMAT_TIDAK_VALID',
-        isValid: false,
-        message: 'Format bukan PNG lossless; data steganografi rusak atau tidak ditemukan',
-        executionTimeMs: 1,
-      };
-    }
-
     return this.verificationService.verifyUploadedCertificate(file.buffer, ipAddress);
   }
 

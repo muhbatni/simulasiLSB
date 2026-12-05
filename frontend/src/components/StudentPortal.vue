@@ -339,7 +339,7 @@ onUnmounted(() => {
               <AlertTriangle v-else :size="18" class="text-danger" />
               <div>
                 <strong :class="storedVerificationResult.isValid ? 'text-emerald' : 'text-danger'">
-                  {{ storedVerificationResult.message }}
+                  {{ storedVerificationResult.status === 'ASLI_TERVERIFIKASI' ? 'ASLI TERVERIFIKASI' : 'MANIPULASI TERDETEKSI' }} &mdash; {{ storedVerificationResult.message }}
                 </strong>
                 <p class="text-xs text-muted">
                   Waktu ekstraksi LSB: {{ storedVerificationResult.executionTimeMs }} ms &bull; Hash Match: {{ storedVerificationResult.hashMatch ? 'Cocok Sempurna (256-bit)' : 'Tidak Cocok' }}

@@ -14,9 +14,8 @@ enum Role {
 }
 
 enum VerificationStatus {
-  ASLI_VALID
+  ASLI_TERVERIFIKASI
   MANIPULASI_TERDETEKSI
-  FORMAT_TIDAK_VALID
 }
 
 model User {

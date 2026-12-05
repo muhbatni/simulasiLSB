@@ -1370,7 +1370,7 @@ onUnmounted(() => {
               <Activity :size="20" class="stat-icon text-emerald" />
             </div>
             <div class="stat-number">{{ stats?.totalVerifications || logs.length }}</div>
-            <div class="stat-foot">{{ stats?.validCount || 0 }} Valid | {{ stats?.manipulatedCount || 0 }} Manipulasi</div>
+            <div class="stat-foot">{{ stats?.validCount || 0 }} Asli Terverifikasi | {{ stats?.manipulatedCount || 0 }} Manipulasi Terdeteksi</div>
           </div>
 
           <div class="stat-box glass-card">
@@ -2034,9 +2034,8 @@ onUnmounted(() => {
               <div class="filter-inputs">
                 <select v-model="logStatusFilter" @change="loadLogs" class="form-select form-select-sm">
                   <option value="">Semua Status Validasi</option>
-                  <option value="ASLI_VALID">ASLI_VALID (Integritas Cocok)</option>
-                  <option value="MANIPULASI_TERDETEKSI">MANIPULASI_TERDETEKSI (Integritas Rusak)</option>
-                  <option value="FORMAT_TIDAK_VALID">FORMAT_TIDAK_VALID (Non-PNG / Corrupt)</option>
+                  <option value="ASLI_TERVERIFIKASI">Asli Terverifikasi</option>
+                  <option value="MANIPULASI_TERDETEKSI">Manipulasi Terdeteksi</option>
                 </select>
 
                 <input
@@ -2083,13 +2082,9 @@ onUnmounted(() => {
                     <td>
                       <span
                         class="badge"
-                        :class="{
-                          'badge-valid': log.verificationStatus === 'ASLI_VALID',
-                          'badge-manipulated': log.verificationStatus === 'MANIPULASI_TERDETEKSI',
-                          'badge-brand': log.verificationStatus === 'FORMAT_TIDAK_VALID',
-                        }"
+                        :class="log.verificationStatus === 'ASLI_TERVERIFIKASI' ? 'badge-valid' : 'badge-manipulated'"
                       >
-                        {{ log.verificationStatus }}
+                        {{ log.verificationStatus === 'ASLI_TERVERIFIKASI' ? 'ASLI TERVERIFIKASI' : 'MANIPULASI TERDETEKSI' }}
                       </span>
                     </td>
                     <td class="font-mono">{{ log.tVerifMs ? `${log.tVerifMs} ms` : '-' }}</td>

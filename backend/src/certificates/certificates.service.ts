@@ -119,7 +119,31 @@ export class CertificatesService {
     }
 
     const buffer = fs.readFileSync(filePath);
-    return this.lsbService.extractAndVerify(buffer);
+    const result = await this.lsbService.extractAndVerify(buffer);
+
+    if (result.isValid) {
+      if (cert.status === 'DICABUT') {
+        result.isValid = false;
+        result.status = 'MANIPULASI_TERDETEKSI';
+        result.message = 'Manipulasi Terdeteksi: Sertifikat telah dicabut dan tidak berlaku lagi.';
+      } else if (cert.sha256Hash && cert.sha256Hash.toLowerCase() !== result.storedHash?.toLowerCase()) {
+        result.isValid = false;
+        result.status = 'MANIPULASI_TERDETEKSI';
+        result.message = 'Manipulasi Terdeteksi: Hash sertifikat tidak sesuai dengan rekaman basis data resmi.';
+      } else if (cert.canvasHash && cert.canvasHash.toLowerCase() !== result.canvasHash?.toLowerCase()) {
+        result.isValid = false;
+        result.status = 'MANIPULASI_TERDETEKSI';
+        result.canvasHashMatch = false;
+        result.message = 'Manipulasi Terdeteksi: Integritas citra kanvas tidak cocok dengan rekaman resmi.';
+      } else {
+        result.status = 'ASLI_TERVERIFIKASI';
+        result.isOfficialDbRegistered = true;
+        result.canvasHashMatch = true;
+        result.message = 'Asli Terverifikasi (Integritas Terjaga & Terdaftar Resmi di Basis Data)';
+      }
+    }
+
+    return result;
   }
 
   // Penerbitan Sertifikat Resmi dari Daftar Penerima

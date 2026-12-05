@@ -28,7 +28,7 @@ export interface EmbedResult {
 }
 
 export interface VerificationResult {
-  status: 'ASLI_VALID' | 'MANIPULASI_TERDETEKSI' | 'FORMAT_TIDAK_VALID';
+  status: 'ASLI_TERVERIFIKASI' | 'MANIPULASI_TERDETEKSI';
   isValid: boolean;
   message: string;
   metadata?: CertificateMetadata;
@@ -215,9 +215,9 @@ export class LsbSteganoService {
     // 1. Validasi format citra masukan & magic bytes
     if (!this.isPng(queryImageBuffer)) {
       return {
-        status: 'FORMAT_TIDAK_VALID',
+        status: 'MANIPULASI_TERDETEKSI',
         isValid: false,
-        message: 'Format bukan PNG lossless; tanda steganografi rusak atau tidak ditemukan',
+        message: 'Manipulasi Terdeteksi: Format bukan PNG lossless; tanda steganografi rusak atau tidak ditemukan',
         executionTimeMs: Number((performance.now() - startTime).toFixed(2)),
       };
     }
@@ -236,9 +236,9 @@ export class LsbSteganoService {
       height = res.info.height;
     } catch {
       return {
-        status: 'FORMAT_TIDAK_VALID',
+        status: 'MANIPULASI_TERDETEKSI',
         isValid: false,
-        message: 'Citra PNG rusak atau korup, gagal mendekode matriks piksel',
+        message: 'Manipulasi Terdeteksi: Citra PNG rusak atau korup, gagal mendekode matriks piksel',
         executionTimeMs: Number((performance.now() - startTime).toFixed(2)),
       };
     }
@@ -301,7 +301,7 @@ export class LsbSteganoService {
         status: 'MANIPULASI_TERDETEKSI',
         isValid: false,
         message:
-          'Error: Tanda Steganografi Rusak / Tidak Ditemukan (Penanda @@@ tidak ditemukan)',
+          'Manipulasi Terdeteksi: Tanda steganografi rusak atau tidak ditemukan (penanda @@@ hilang)',
         canvasHash: currentCanvasHash,
         executionTimeMs,
         imageDimensions: { width, height },
@@ -318,7 +318,7 @@ export class LsbSteganoService {
         status: 'MANIPULASI_TERDETEKSI',
         isValid: false,
         message:
-          'Peringatan: Sertifikat Tidak Valid / Telah Mengalami Manipulasi Data! (Delimiter ### hilang)',
+          'Manipulasi Terdeteksi: Struktur payload rusak atau telah dimodifikasi (delimiter ### hilang)',
         canvasHash: currentCanvasHash,
         extractedPayload: cleanPayload,
         executionTimeMs,
@@ -337,7 +337,7 @@ export class LsbSteganoService {
         status: 'MANIPULASI_TERDETEKSI',
         isValid: false,
         message:
-          'Peringatan: Data Sertifikat Tidak Cocok (Format metadata rusak / jumlah token ≠ 6)',
+          'Manipulasi Terdeteksi: Data sertifikat tidak cocok (format metadata rusak)',
         canvasHash: currentCanvasHash,
         storedHash,
         extractedPayload: cleanPayload,
@@ -361,9 +361,9 @@ export class LsbSteganoService {
 
     if (hashMatch) {
       return {
-        status: 'ASLI_VALID',
+        status: 'ASLI_TERVERIFIKASI',
         isValid: true,
-        message: 'Sertifikat Asli & Terverifikasi (Integritas Terjaga)',
+        message: 'Asli Terverifikasi (Integritas Terjaga)',
         metadata,
         storedHash,
         recomputedHash,
@@ -378,7 +378,7 @@ export class LsbSteganoService {
         status: 'MANIPULASI_TERDETEKSI',
         isValid: false,
         message:
-          'Peringatan: Sertifikat Tidak Valid / Telah Mengalami Manipulasi Data!',
+          'Manipulasi Terdeteksi: Nilai hash SHA-256 tidak cocok dengan data sertifikat!',
         metadata,
         storedHash,
         recomputedHash,

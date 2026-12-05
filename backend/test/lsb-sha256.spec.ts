@@ -1,5 +1,7 @@
 import { HashCryptoService } from '../src/security/hash-crypto.service';
 import { LsbSteganoService, CertificateMetadata } from '../src/security/lsb-stego.service';
+import { VerificationService } from '../src/verification/verification.service';
+import { VerificationController } from '../src/verification/verification.controller';
 import sharp from 'sharp';
 
 describe('Unit Test Modul Kriptografi & Steganografi LSB', () => {
@@ -102,7 +104,7 @@ describe('Unit Test Modul Kriptografi & Steganografi LSB', () => {
       const verifRes = await lsbService.extractAndVerify(embedRes.stegoBuffer);
 
       expect(verifRes.isValid).toBe(true);
-      expect(verifRes.status).toBe('ASLI_VALID');
+      expect(verifRes.status).toBe('ASLI_TERVERIFIKASI');
       expect(verifRes.hashMatch).toBe(true);
       expect(verifRes.canvasHash).toBe(embedRes.canvasHash);
       expect(verifRes.metadata?.nama).toBe(metadata.nama);
@@ -124,7 +126,7 @@ describe('Unit Test Modul Kriptografi & Steganografi LSB', () => {
 
       const verifRes = await lsbService.extractAndVerify(embedRes.stegoBuffer);
       expect(verifRes.isValid).toBe(true);
-      expect(verifRes.status).toBe('ASLI_VALID');
+      expect(verifRes.status).toBe('ASLI_TERVERIFIKASI');
       expect(verifRes.hashMatch).toBe(true);
       expect(verifRes.metadata?.nama).toBe(utf8Metadata.nama);
     });
@@ -200,6 +202,18 @@ describe('Unit Test Modul Kriptografi & Steganografi LSB', () => {
       expect(verifRes.status).toBe('MANIPULASI_TERDETEKSI');
     });
 
+    it('harus mengembalikan status MANIPULASI_TERDETEKSI pada berkas non-PNG atau korup (hanya 2 output)', async () => {
+      const jpegBuffer = await sharp(dummyPngBuffer).jpeg({ quality: 90 }).toBuffer();
+      const nonPngRes = await lsbService.extractAndVerify(jpegBuffer);
+      expect(nonPngRes.isValid).toBe(false);
+      expect(nonPngRes.status).toBe('MANIPULASI_TERDETEKSI');
+
+      const corruptPngHeader = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0x00, 0x01]);
+      const corruptRes = await lsbService.extractAndVerify(corruptPngHeader);
+      expect(corruptRes.isValid).toBe(false);
+      expect(corruptRes.status).toBe('MANIPULASI_TERDETEKSI');
+    });
+
     it('harus menolak bila ukuran payload melebihi kapasitas citra (Capacity Overflow)', async () => {
       const tinyPng = await sharp({
         create: { width: 5, height: 5, channels: 3, background: { r: 255, g: 255, b: 255 } },
@@ -219,6 +233,116 @@ describe('Unit Test Modul Kriptografi & Steganografi LSB', () => {
       await expect(lsbService.embedPayload(tinyPng, metadata)).rejects.toThrow(
         /Kapasitas citra tidak mencukupi/,
       );
+    });
+  });
+
+  describe('4. VerificationService & Controller (Hanya 2 Output: ASLI_TERVERIFIKASI | MANIPULASI_TERDETEKSI)', () => {
+    let coverPng: Buffer;
+
+    beforeAll(async () => {
+      coverPng = await sharp({
+        create: {
+          width: 120,
+          height: 120,
+          channels: 3,
+          background: { r: 245, g: 245, b: 245 },
+        },
+      })
+        .png({ compressionLevel: 9 })
+        .toBuffer();
+    });
+
+    const createMockPrisma = (dbRecord: any) => {
+      const createdLogs: any[] = [];
+      return {
+        createdLogs,
+        certificate: {
+          findUnique: jest.fn().mockResolvedValue(dbRecord),
+          count: jest.fn().mockResolvedValue(1),
+        },
+        verificationLog: {
+          create: jest.fn().mockImplementation(async ({ data }) => {
+            createdLogs.push(data);
+            return data;
+          }),
+          count: jest.fn().mockResolvedValue(1),
+        },
+        event: {
+          count: jest.fn().mockResolvedValue(1),
+        },
+      };
+    };
+
+    it('mengembalikan ASLI_TERVERIFIKASI jika hash dan canvas cocok serta terdaftar resmi di DB', async () => {
+      const embedRes = await lsbService.embedPayload(coverPng, {
+        nomor: '041/HIMAPROSIF/XI/2026/001',
+        nama: 'Raihan Maulana',
+        peran: 'Peserta',
+        kegiatan: 'Seminar Nasional AI',
+        tanggal: '2026-10-25',
+        lembaga: 'Program Studi Sistem Informasi',
+      });
+
+      const mockPrisma = createMockPrisma({
+        id: 'cert-1',
+        certificateNumber: '041/HIMAPROSIF/XI/2026/001',
+        status: 'TERBIT',
+        sha256Hash: embedRes.sha256Hash,
+        canvasHash: embedRes.canvasHash,
+      });
+
+      const verifService = new VerificationService(mockPrisma as any, lsbService);
+      const res = await verifService.verifyUploadedCertificate(embedRes.stegoBuffer, '127.0.0.1');
+
+      expect(res.isValid).toBe(true);
+      expect(res.status).toBe('ASLI_TERVERIFIKASI');
+      expect(res.isOfficialDbRegistered).toBe(true);
+      expect(mockPrisma.createdLogs[0].verificationStatus).toBe('ASLI_TERVERIFIKASI');
+    });
+
+    it('mengembalikan MANIPULASI_TERDETEKSI jika sertifikat tidak terdaftar di DB atau dicabut atau non-PNG', async () => {
+      const embedRes = await lsbService.embedPayload(coverPng, {
+        nomor: '041/HIMAPROSIF/XI/2026/999',
+        nama: 'Sertifikat Palsu',
+        peran: 'Peserta',
+        kegiatan: 'Seminar Palsu',
+        tanggal: '2026-10-25',
+        lembaga: 'Pihak Luar',
+      });
+
+      // 1. Tidak terdaftar di DB
+      const unregPrisma = createMockPrisma(null);
+      const unregService = new VerificationService(unregPrisma as any, lsbService);
+      const unregRes = await unregService.verifyUploadedCertificate(embedRes.stegoBuffer);
+      expect(unregRes.isValid).toBe(false);
+      expect(unregRes.status).toBe('MANIPULASI_TERDETEKSI');
+      expect(unregPrisma.createdLogs[0].verificationStatus).toBe('MANIPULASI_TERDETEKSI');
+
+      // 2. Dicabut (DICABUT)
+      const revokedPrisma = createMockPrisma({
+        id: 'cert-revoked',
+        certificateNumber: '041/HIMAPROSIF/XI/2026/999',
+        status: 'DICABUT',
+        sha256Hash: embedRes.sha256Hash,
+        canvasHash: embedRes.canvasHash,
+      });
+      const revokedService = new VerificationService(revokedPrisma as any, lsbService);
+      const revokedRes = await revokedService.verifyUploadedCertificate(embedRes.stegoBuffer);
+      expect(revokedRes.isValid).toBe(false);
+      expect(revokedRes.status).toBe('MANIPULASI_TERDETEKSI');
+
+      // 3. Unggah Non-PNG (JPEG) lewat VerificationController
+      const jpegBuf = await sharp(embedRes.stegoBuffer).jpeg({ quality: 85 }).toBuffer();
+      const ctrlPrisma = createMockPrisma(null);
+      const ctrlService = new VerificationService(ctrlPrisma as any, lsbService);
+      const controller = new VerificationController(ctrlService, lsbService);
+      const ctrlRes = await controller.verifyCertificate(
+        { buffer: jpegBuf } as any,
+        { headers: {}, socket: { remoteAddress: '127.0.0.1' } } as any,
+      );
+      expect(ctrlRes.isValid).toBe(false);
+      expect(ctrlRes.status).toBe('MANIPULASI_TERDETEKSI');
+      expect(ctrlPrisma.createdLogs[0].verificationStatus).toBe('MANIPULASI_TERDETEKSI');
     });
   });
 });
