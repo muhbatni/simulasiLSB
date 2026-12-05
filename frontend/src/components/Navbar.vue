@@ -50,15 +50,6 @@ const emit = defineEmits(['change-tab', 'open-login', 'logout'])
         >
           <span>Admin Studio</span>
         </button>
-
-        <button
-          class="pill-nav-item"
-          :class="{ active: activeTab === 'lab' }"
-          @click="emit('change-tab', 'lab')"
-        >
-          <span>Lab Riset</span>
-          <span class="nav-micro-dot"></span>
-        </button>
       </nav>
 
       <!-- Right: Unified Action CTA Button (ref1.jpg 'Join Beta' Style) -->
@@ -182,14 +173,6 @@ const emit = defineEmits(['change-tab', 'open-login', 'logout'])
   background: rgba(255, 255, 255, 0.12);
   color: #FFFFFF;
   font-weight: 700;
-}
-
-.nav-micro-dot {
-  width: 5px;
-  height: 5px;
-  border-radius: 50%;
-  background: var(--c-fd);
-  box-shadow: 0 0 5px var(--c-fd);
 }
 
 /* Right CTA */

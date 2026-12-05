@@ -14,8 +14,6 @@ import { CertificatesController } from './certificates/certificates.controller';
 import { MeCertificatesController } from './certificates/me-certificates.controller';
 import { VerificationService } from './verification/verification.service';
 import { VerificationController } from './verification/verification.controller';
-import { SimulationService } from './simulation/simulation.service';
-import { SimulationController } from './simulation/simulation.controller';
 
 @Module({
   imports: [],
@@ -25,7 +23,6 @@ import { SimulationController } from './simulation/simulation.controller';
     CertificatesController,
     MeCertificatesController,
     VerificationController,
-    SimulationController,
   ],
   providers: [
     PrismaService,
@@ -38,7 +35,6 @@ import { SimulationController } from './simulation/simulation.controller';
     EventsService,
     CertificatesService,
     VerificationService,
-    SimulationService,
   ],
 })
 export class AppModule {}
