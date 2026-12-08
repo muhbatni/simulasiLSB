@@ -2,6 +2,9 @@ import {
   Controller,
   Post,
   Get,
+  Query,
+  Res,
+  UseGuards,
   UseInterceptors,
   UploadedFile,
   BadRequestException,
@@ -9,9 +12,14 @@ import {
   HttpStatus,
   Req,
 } from '@nestjs/common';
-import { Request } from 'express';
+import * as path from 'path';
+import { Response, Request } from 'express';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { VerificationService } from './verification.service';
+import { JwtAuthGuard } from '../auth/jwt.guard';
+import { RolesGuard } from '../auth/roles.guard';
+import { Roles } from '../auth/roles.decorator';
+import { LsbSteganoService } from '../security/lsb-stego.service';
 import { extractClientIp } from '../auth/auth.controller';
 
 interface VerifRateLimit {
@@ -26,6 +34,7 @@ export class VerificationController {
 
   constructor(
     private readonly verificationService: VerificationService,
+    private readonly lsbService: LsbSteganoService,
   ) {}
 
   /**
@@ -35,6 +44,17 @@ export class VerificationController {
   @UseInterceptors(
     FileInterceptor('certificateImage', {
       limits: { fileSize: 50 * 1024 * 1024 }, // Mendukung hingga 50MB (A4 300 DPI)
+      fileFilter: (req, file, cb) => {
+        const ext = path.extname(file?.originalname || '').toLowerCase();
+        const mime = (file?.mimetype || '').toLowerCase();
+        if (ext !== '.png' || (mime && mime !== 'image/png')) {
+          return cb(
+            new BadRequestException('Format berkas ditolak: hanya file PNG (.png) yang diizinkan.'),
+            false,
+          );
+        }
+        cb(null, true);
+      },
     }),
   )
   async verifyCertificate(
@@ -45,10 +65,42 @@ export class VerificationController {
       throw new BadRequestException('Berkas citra e-sertifikat PNG harus diunggah');
     }
 
+    if (file.originalname && !this.lsbService.isPng(file.buffer)) {
+      throw new BadRequestException('Format berkas ditolak: isi berkas bukan PNG lossless yang valid.');
+    }
+
     const ipAddress = extractClientIp(req);
     this.checkRateLimit(ipAddress);
 
     return this.verificationService.verifyUploadedCertificate(file.buffer, ipAddress);
+  }
+
+  // Log Verifikasi hanya boleh diakses oleh Admin
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  @Get('logs')
+  getLogs(
+    @Query('status') status?: string,
+    @Query('q') q?: string,
+    @Query('startDate') startDate?: string,
+    @Query('endDate') endDate?: string,
+    @Query('limit') limit?: number,
+  ) {
+    return this.verificationService.getLogs({ status, q, startDate, endDate, limit });
+  }
+
+  // Ekspor CSV Log Verifikasi
+  @UseGuards(JwtAuthGuard, RolesGuard)
+  @Roles('admin')
+  @Get('logs/export-csv')
+  async exportLogsCsv(@Res() res: Response) {
+    const csv = await this.verificationService.exportLogsToCsv();
+    res.setHeader('Content-Type', 'text/csv');
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="VerificationLogs-${Date.now()}.csv"`,
+    );
+    res.send(csv);
   }
 
   @Get('stats')

@@ -1,6 +1,8 @@
 <script setup>
 import { ref } from 'vue'
 import api from '../services/api'
+import { useDialogStore } from '../stores/dialog'
+import { validatePngFile } from '../utils/pngValidator'
 import confetti from 'canvas-confetti'
 import {
   UploadCloud,
@@ -19,6 +21,7 @@ import {
 } from 'lucide-vue-next'
 
 const emit = defineEmits(['navigate-tab', 'open-login'])
+const dialog = useDialogStore()
 
 const selectedFile = ref(null)
 const previewUrl = ref(null)
@@ -35,20 +38,37 @@ const scrollToVerifier = () => {
   }
 }
 
-const handleFileSelect = (event) => {
-  const file = event.target.files[0]
-  if (file) processFile(file)
+const clearSelectedFile = () => {
+  selectedFile.value = null
+  previewUrl.value = null
+  verificationResult.value = null
+  if (fileInput.value) {
+    fileInput.value.value = ''
+  }
 }
 
-const handleDrop = (event) => {
+const handleFileSelect = async (event) => {
+  const file = event.target.files?.[0]
+  if (file) await processFile(file)
+}
+
+const handleDrop = async (event) => {
   isDragging.value = false
-  const file = event.dataTransfer.files[0]
-  if (file) processFile(file)
+  const file = event.dataTransfer.files?.[0]
+  if (file) await processFile(file)
 }
 
-const processFile = (file) => {
+const processFile = async (file) => {
   errorMessage.value = ''
   verificationResult.value = null
+
+  const check = await validatePngFile(file)
+  if (!check.valid) {
+    clearSelectedFile()
+    errorMessage.value = check.message
+    dialog.warning(check.message, 'Hanya Menerima File PNG')
+    return false
+  }
 
   selectedFile.value = file
   const reader = new FileReader()
@@ -56,15 +76,29 @@ const processFile = (file) => {
     previewUrl.value = e.target.result
   }
   reader.readAsDataURL(file)
+  return true
 }
 
 const triggerFileInput = () => {
-  if (fileInput.value) fileInput.value.click()
+  if (fileInput.value) {
+    fileInput.value.value = ''
+    fileInput.value.click()
+  }
 }
 
 const verifyCertificate = async () => {
   if (!selectedFile.value) {
-    errorMessage.value = 'Silakan pilih berkas sertifikat PNG terlebih dahulu.'
+    const msg = 'Silakan pilih berkas sertifikat PNG terlebih dahulu.'
+    errorMessage.value = msg
+    dialog.warning(msg, 'Berkas Belum Dipilih')
+    return
+  }
+
+  const check = await validatePngFile(selectedFile.value)
+  if (!check.valid) {
+    clearSelectedFile()
+    errorMessage.value = check.message
+    dialog.warning(check.message, 'Hanya Menerima File PNG')
     return
   }
 
@@ -126,8 +160,10 @@ const loadSampleCertificate = async (type = 'valid') => {
         fileToUse = new File([uint8], `Sertifikat-Manipulasi-${sample.recipientName}.png`, { type: 'image/png' })
       }
 
-      processFile(fileToUse)
-      await verifyCertificate()
+      const ok = await processFile(fileToUse)
+      if (ok) {
+        await verifyCertificate()
+      }
     } else {
       errorMessage.value = 'Belum ada data sertifikat contoh di server. Silakan login admin dan terbitkan sertifikat.'
     }
