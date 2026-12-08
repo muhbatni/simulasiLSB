@@ -8,7 +8,7 @@ import {
 import * as bcrypt from 'bcryptjs';
 import * as jwt from 'jsonwebtoken';
 import { PrismaService } from '../database/prisma.service';
-import type { User } from '@prisma/client';
+import { Role, type User } from '@prisma/client';
 
 interface LoginAttempt {
   count: number;
@@ -118,6 +118,61 @@ export class AuthService {
     } catch {
       throw new UnauthorizedException('Sesi berakhir atau token tidak valid');
     }
+  }
+
+  /**
+   * Membuat akun mahasiswa otomatis saat Admin menginput nama lengkap & NIM penerima,
+   * tanpa mengubah akun yang sudah terdaftar (seperti admin atau mahasiswa lama).
+   */
+  async ensureStudentUsers(
+    entries: Array<{ identifier: string; name: string }>,
+  ): Promise<string[]> {
+    const candidates: Array<{ identifier: string; name: string }> = [];
+    const seen = new Set<string>();
+
+    for (const item of entries) {
+      const identifier = (item.identifier || '').trim();
+      const name = (item.name || '').trim();
+      const key = identifier.toLowerCase();
+      if (!identifier || !name || seen.has(key)) continue;
+      seen.add(key);
+      candidates.push({ identifier, name });
+    }
+
+    if (candidates.length === 0) return [];
+
+    const existingUsers = await this.prisma.user.findMany({
+      select: { username: true },
+    });
+    const existingSet = new Set(existingUsers.map((u) => u.username.toLowerCase()));
+
+    const toCreate = candidates.filter((c) => !existingSet.has(c.identifier.toLowerCase()));
+    if (toCreate.length === 0) return [];
+
+    const defaultPassword = process.env.SEED_DEFAULT_PASSWORD || '123';
+    const salt = await bcrypt.genSalt(10);
+    const passwordHash = await bcrypt.hash(defaultPassword, salt);
+
+    const createdUsernames: string[] = [];
+    for (const row of toCreate) {
+      try {
+        await this.prisma.user.create({
+          data: {
+            username: row.identifier,
+            passwordHash,
+            name: row.name,
+            role: Role.mahasiswa,
+          },
+        });
+        createdUsernames.push(row.identifier);
+      } catch (err: any) {
+        if (err?.code !== 'P2002') {
+          this.logger.warn(`Gagal membuat akun mahasiswa ${row.identifier}: ${err.message}`);
+        }
+      }
+    }
+
+    return createdUsernames;
   }
 
   private checkRateLimit(ip: string) {

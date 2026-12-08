@@ -2,6 +2,8 @@ import { HashCryptoService } from '../src/security/hash-crypto.service';
 import { LsbSteganoService, CertificateMetadata } from '../src/security/lsb-stego.service';
 import { VerificationService } from '../src/verification/verification.service';
 import { VerificationController } from '../src/verification/verification.controller';
+import { AuthService } from '../src/auth/auth.service';
+import { EventsService } from '../src/events/events.service';
 import sharp from 'sharp';
 
 describe('Unit Test Modul Kriptografi & Steganografi LSB', () => {
@@ -343,6 +345,98 @@ describe('Unit Test Modul Kriptografi & Steganografi LSB', () => {
       expect(ctrlRes.isValid).toBe(false);
       expect(ctrlRes.status).toBe('MANIPULASI_TERDETEKSI');
       expect(ctrlPrisma.createdLogs[0].verificationStatus).toBe('MANIPULASI_TERDETEKSI');
+    });
+  });
+
+  describe('5. Auto-Provisioning Akun User Mahasiswa Saat Input Nama & NIM Penerima', () => {
+    const createUserMockPrisma = () => {
+      const users: any[] = [
+        { id: 'usr-admin-1', username: 'admin', passwordHash: 'existing-admin-hash', name: 'Admin Prodi', role: 'admin' },
+      ];
+      const certificates: any[] = [];
+      return {
+        users,
+        certificates,
+        user: {
+          findMany: jest.fn().mockImplementation(async () => users.map((u) => ({ username: u.username }))),
+          findFirst: jest.fn().mockImplementation(async ({ where }: any) => {
+            const target = where?.username?.equals?.toLowerCase();
+            return users.find((u) => u.username.toLowerCase() === target) || null;
+          }),
+          create: jest.fn().mockImplementation(async ({ data }: any) => {
+            const row = { id: `usr-${users.length + 1}`, ...data };
+            users.push(row);
+            return row;
+          }),
+        },
+        event: {
+          findUnique: jest.fn().mockResolvedValue({
+            id: 'evt-1',
+            eventName: 'Seminar Nasional',
+            certificatePrefix: '041/HIMAPROSIF/XI/2026/',
+            _count: { certificates: 0 },
+          }),
+        },
+        certificate: {
+          count: jest.fn().mockImplementation(async () => certificates.length),
+          findUnique: jest.fn().mockImplementation(async ({ where }: any) => {
+            return certificates.find((c) => c.certificateNumber === where?.certificateNumber) || null;
+          }),
+          findMany: jest.fn().mockImplementation(async () => certificates.map((c) => ({ certificateNumber: c.certificateNumber }))),
+          create: jest.fn().mockImplementation(async ({ data }: any) => {
+            const c = { id: `cert-${certificates.length + 1}`, ...data };
+            certificates.push(c);
+            return c;
+          }),
+        },
+        $transaction: jest.fn().mockImplementation(async (ops: any[]) => Promise.all(ops)),
+      };
+    };
+
+    it('membuat akun mahasiswa baru saat Admin menambahkan penerima & bisa login untuk unduh sertifikat', async () => {
+      const mockPrisma = createUserMockPrisma();
+      const authService = new AuthService(mockPrisma as any);
+      const eventsService = new EventsService(mockPrisma as any, authService);
+
+      const added = await eventsService.addRecipient('evt-1', {
+        recipientName: 'Siti Aisyah Nur',
+        recipientIdentifier: '09020623028',
+        recipientRole: 'Peserta',
+      });
+
+      expect(added.studentAccountCreated).toBe(true);
+      const createdUser = mockPrisma.users.find((u) => u.username === '09020623028');
+      expect(createdUser).toBeDefined();
+      expect(createdUser.role).toBe('mahasiswa');
+      expect(createdUser.name).toBe('Siti Aisyah Nur');
+
+      // Buktikan user mahasiswa baru tersebut bisa langsung login dengan NIM & password default 123
+      const loginRes = await authService.login('09020623028', '123', '127.0.0.1');
+      expect(loginRes.accessToken).toBeDefined();
+      expect(loginRes.user.username).toBe('09020623028');
+      expect(loginRes.user.role).toBe('mahasiswa');
+    });
+
+    it('tidak menimpa akun existing (termasuk admin) dan menghindari duplikasi saat impor CSV massal', async () => {
+      const mockPrisma = createUserMockPrisma();
+      const authService = new AuthService(mockPrisma as any);
+      const eventsService = new EventsService(mockPrisma as any, authService);
+
+      const csv = [
+        'nama,nim,peran',
+        'Admin Nyamar,ADMIN,Peserta',
+        'Ahmad Fauzi,09020623015,Peserta',
+        'Ahmad Fauzi Duplikat,09020623015,Pemateri',
+      ].join('\n');
+
+      const res = await eventsService.processCsvImport('evt-1', csv, true);
+      expect(res.validCount).toBe(3);
+      expect(res.createdStudentAccounts).toBe(1);
+      // Akun admin tetap utuh dengan role admin dan passwordHash asli
+      const adminRow = mockPrisma.users.find((u) => u.username === 'admin');
+      expect(adminRow.role).toBe('admin');
+      expect(adminRow.passwordHash).toBe('existing-admin-hash');
+      expect(mockPrisma.users.filter((u) => u.username === '09020623015').length).toBe(1);
     });
   });
 });
