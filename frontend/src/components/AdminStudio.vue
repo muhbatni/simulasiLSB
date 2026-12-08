@@ -346,8 +346,9 @@ const handleAddRecipient = async () => {
     const certNum = currentEventHasPrefix.value
       ? currentEventNextSpoiler.value
       : newRecipientForm.value.certificateNumber
+    const addedNim = newRecipientForm.value.recipientIdentifier.trim()
 
-    await api.post(
+    const res = await api.post(
       `/events/${selectedEventId.value}/recipients`,
       {
         ...newRecipientForm.value,
@@ -363,7 +364,13 @@ const handleAddRecipient = async () => {
     }
     await loadRecipients(selectedEventId.value)
     await loadDashboardData()
-    dialog.success('Calon penerima sertifikat berhasil ditambahkan!')
+    if (res.data?.studentAccountCreated) {
+      dialog.success(
+        `Calon penerima berhasil ditambahkan! Akun user mahasiswa otomatis dibuat (Username/NIM: ${addedNim}, Kata Sandi: 123).`
+      )
+    } else {
+      dialog.success('Calon penerima sertifikat berhasil ditambahkan!')
+    }
   } catch (err) {
     const msg = err.response?.data?.message || 'Gagal menambahkan penerima'
     addRecipientError.value = msg
@@ -448,7 +455,7 @@ const handleExecuteCsvImport = async () => {
     }
     formData.append('preview', 'false')
 
-    await api.post(
+    const importRes = await api.post(
       `/events/${selectedEventId.value}/recipients/import`,
       formData,
       {
@@ -462,7 +469,14 @@ const handleExecuteCsvImport = async () => {
     csvFile.value = null
     csvTextInput.value = ''
     await loadRecipients(selectedEventId.value)
-    dialog.success('Impor massal penerima berhasil disimpan dengan status Belum Terbit!')
+    const createdAccCount = importRes.data?.createdStudentAccounts || 0
+    if (createdAccCount > 0) {
+      dialog.success(
+        `Impor massal penerima berhasil disimpan & ${createdAccCount} akun user mahasiswa otomatis dibuat (Username: NIM, Kata Sandi: 123).`
+      )
+    } else {
+      dialog.success('Impor massal penerima berhasil disimpan dengan status Belum Terbit!')
+    }
   } catch (err) {
     const msg = err.response?.data?.message || 'Gagal mengimpor data CSV'
     csvImportError.value = msg
@@ -1234,14 +1248,22 @@ const handleSingleGenerate = async () => {
       formData.append('coverImage', customCoverFile.value)
     }
 
-    const res = await api.post('/certificates/generate', formData, {
+    const genRes = await api.post('/certificates/generate', formData, {
       headers: {
         'Content-Type': 'multipart/form-data',
       },
     })
-    genResult.value = res.data
+    const createdAcc = genRes.data?.studentAccountCreated
+    const targetNim = genForm.value.recipientIdentifier.trim()
+    genResult.value = genRes.data
     await loadDashboardData()
-    dialog.success('E-Sertifikat berhasil diterbitkan!')
+    if (createdAcc) {
+      dialog.success(
+        `E-Sertifikat berhasil diterbitkan! Akun user mahasiswa untuk NIM ${targetNim} otomatis dibuat (Kata Sandi: 123) agar dapat mengunduh sertifikatnya.`
+      )
+    } else {
+      dialog.success('E-Sertifikat berhasil diterbitkan!')
+    }
   } catch (err) {
     const msg = err.response?.data?.message || 'Gagal menerbitkan e-sertifikat'
     genError.value = msg

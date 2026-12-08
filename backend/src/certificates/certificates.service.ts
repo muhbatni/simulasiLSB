@@ -3,6 +3,7 @@ import {
   NotFoundException,
   BadRequestException,
   ForbiddenException,
+  Optional,
 } from '@nestjs/common';
 import * as fs from 'fs';
 import * as path from 'path';
@@ -18,6 +19,7 @@ import {
 } from '../security/lsb-stego.service';
 import { CertificateGeneratorService } from './certificate-generator.service';
 import { GenerateCertDto } from './dto/certificate.dto';
+import { AuthService } from '../auth/auth.service';
 
 @Injectable()
 export class CertificatesService {
@@ -25,6 +27,7 @@ export class CertificatesService {
     private readonly prisma: PrismaService,
     private readonly lsbService: LsbSteganoService,
     private readonly certGenerator: CertificateGeneratorService,
+    @Optional() private readonly authService?: AuthService,
   ) {}
 
   async getAllCertificates(): Promise<any[]> {
@@ -202,6 +205,14 @@ export class CertificatesService {
       }
     }
 
+    const issuedEntries = results
+      .filter((r) => !r.error && r.certificate)
+      .map((r) => ({
+        identifier: r.certificate.recipientIdentifier,
+        name: r.certificate.recipientName,
+      }));
+    await this.authService?.ensureStudentUsers(issuedEntries);
+
     return {
       totalProcessed: targetRecipients.length,
       successCount,
@@ -213,7 +224,7 @@ export class CertificatesService {
   async generateCertificate(
     dto: GenerateCertDto,
     customCoverBuffer?: Buffer,
-  ): Promise<{ certificate: Certificate; embedStats: any }> {
+  ): Promise<{ certificate: Certificate; embedStats: any; studentAccountCreated?: boolean }> {
     const event = await this.prisma.event.findUnique({
       where: { id: dto.eventId },
     });
@@ -271,12 +282,22 @@ export class CertificatesService {
       });
     }
 
-    return this.generateCertificateForRecipient(
+    const genRes = await this.generateCertificateForRecipient(
       event,
       recipient,
       dto.resolution || '1080p',
       customCoverBuffer,
     );
+
+    const createdAccounts =
+      (await this.authService?.ensureStudentUsers([
+        { identifier: recipient.recipientIdentifier, name: recipient.recipientName },
+      ])) || [];
+
+    return {
+      ...genRes,
+      studentAccountCreated: createdAccounts.length > 0,
+    };
   }
 
   private async generateCertificateForRecipient(
@@ -470,6 +491,14 @@ export class CertificatesService {
         failed++;
       }
     }
+
+    const succeededUsers = results
+      .filter((item) => item.certificate)
+      .map((item) => ({
+        identifier: item.certificate.recipientIdentifier,
+        name: item.certificate.recipientName,
+      }));
+    await this.authService?.ensureStudentUsers(succeededUsers);
 
     return {
       total: recipients.length,

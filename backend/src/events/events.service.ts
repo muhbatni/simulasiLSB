@@ -2,8 +2,10 @@ import {
   Injectable,
   NotFoundException,
   BadRequestException,
+  Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../database/prisma.service';
+import { AuthService } from '../auth/auth.service';
 import type { Event, Certificate } from '@prisma/client';
 import { CreateEventDto, UpdateEventDto, CreateRecipientDto } from './dto/event.dto';
 import * as fs from 'fs';
@@ -21,7 +23,10 @@ export interface CsvImportRow {
 
 @Injectable()
 export class EventsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Optional() private readonly authService?: AuthService,
+  ) {}
 
   async getAllEvents(): Promise<any[]> {
     const events = await this.prisma.event.findMany({
@@ -309,7 +314,10 @@ export class EventsService {
     return candidate;
   }
 
-  async addRecipient(eventId: string, dto: CreateRecipientDto): Promise<Certificate> {
+  async addRecipient(
+    eventId: string,
+    dto: CreateRecipientDto,
+  ): Promise<Certificate & { studentAccountCreated?: boolean }> {
     const event = await this.getEventById(eventId);
     let eventPrefix = (event.certificatePrefix || '041/HIMAPROSIF/XI/2026/').trim();
     if (!eventPrefix.endsWith('/')) {
@@ -334,7 +342,7 @@ export class EventsService {
       throw new BadRequestException(`Nomor sertifikat '${certNum}' sudah digunakan`);
     }
 
-    return this.prisma.certificate.create({
+    const createdCert = await this.prisma.certificate.create({
       data: {
         eventId,
         certificateNumber: certNum,
@@ -347,6 +355,14 @@ export class EventsService {
         psnr: 0,
       },
     });
+
+    const createdAccounts =
+      (await this.authService?.ensureStudentUsers([{ identifier, name }])) || [];
+
+    return {
+      ...createdCert,
+      studentAccountCreated: createdAccounts.length > 0,
+    };
   }
 
   async processCsvImport(
@@ -359,6 +375,7 @@ export class EventsService {
     invalidCount: number;
     rows: CsvImportRow[];
     importedItems?: Certificate[];
+    createdStudentAccounts?: number;
   }> {
     const event = await this.getEventById(eventId);
     let eventPrefix = (event.certificatePrefix || '041/HIMAPROSIF/XI/2026/').trim();
@@ -514,6 +531,7 @@ export class EventsService {
 
     const validRows = parsedRows.filter((r) => r.isValid);
     let importedItems: Certificate[] | undefined = undefined;
+    let createdStudentAccounts = 0;
 
     if (executeImport && validRows.length > 0) {
       importedItems = await this.prisma.$transaction(
@@ -533,6 +551,15 @@ export class EventsService {
           }),
         ),
       );
+
+      const createdAccounts =
+        (await this.authService?.ensureStudentUsers(
+          validRows.map((r) => ({
+            identifier: r.recipientIdentifier,
+            name: r.recipientName,
+          })),
+        )) || [];
+      createdStudentAccounts = createdAccounts.length;
     }
 
     return {
@@ -541,6 +568,7 @@ export class EventsService {
       invalidCount: parsedRows.length - validRows.length,
       rows: parsedRows,
       importedItems,
+      createdStudentAccounts,
     };
   }
 
