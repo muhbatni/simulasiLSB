@@ -108,34 +108,6 @@ export class VerificationController {
     res.send(csv);
   }
 
-  // Log Verifikasi hanya boleh diakses oleh Admin
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
-  @Get('logs')
-  getLogs(
-    @Query('status') status?: string,
-    @Query('q') q?: string,
-    @Query('startDate') startDate?: string,
-    @Query('endDate') endDate?: string,
-    @Query('limit') limit?: number,
-  ) {
-    return this.verificationService.getLogs({ status, q, startDate, endDate, limit });
-  }
-
-  // Ekspor CSV Log Verifikasi
-  @UseGuards(JwtAuthGuard, RolesGuard)
-  @Roles('admin')
-  @Get('logs/export-csv')
-  async exportLogsCsv(@Res() res: Response) {
-    const csv = await this.verificationService.exportLogsToCsv();
-    res.setHeader('Content-Type', 'text/csv');
-    res.setHeader(
-      'Content-Disposition',
-      `attachment; filename="VerificationLogs-${Date.now()}.csv"`,
-    );
-    res.send(csv);
-  }
-
   @Get('stats')
   getStats() {
     return this.verificationService.getStats();
