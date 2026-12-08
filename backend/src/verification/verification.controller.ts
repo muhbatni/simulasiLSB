@@ -72,7 +72,12 @@ export class VerificationController {
     const ipAddress = extractClientIp(req);
     this.checkRateLimit(ipAddress);
 
-    return this.verificationService.verifyUploadedCertificate(file.buffer, ipAddress);
+    const result = await this.verificationService.verifyUploadedCertificate(file.buffer, ipAddress);
+    const { storedHash: _sh, recomputedHash: _rh, canvasHash: _ch, ...publicResult } = result as any;
+    return {
+      ...publicResult,
+      hasCanvasIntegrity: Boolean(_ch),
+    };
   }
 
   // Log Verifikasi hanya boleh diakses oleh Admin

@@ -26,7 +26,8 @@ export class MeCertificatesController {
   @Get()
   async getMyCertificates(@Request() req: any, @Query('q') query?: string) {
     const studentNim = req.user?.username || '';
-    return this.certService.getStudentCertificates(studentNim, query);
+    const list = await this.certService.getStudentCertificates(studentNim, query);
+    return list.map(({ sha256Hash: _s, canvasHash: _c, ...safeCert }: any) => safeCert);
   }
 
   /**
@@ -36,7 +37,12 @@ export class MeCertificatesController {
   async verifyMyCertificate(@Param('id') id: string, @Request() req: any) {
     const studentNim = req.user?.username || '';
     const isAdmin = req.user?.role === 'admin';
-    return this.certService.verifyStudentCertificate(id, studentNim, isAdmin);
+    const result = await this.certService.verifyStudentCertificate(id, studentNim, isAdmin);
+    const { storedHash: _sh, recomputedHash: _rh, canvasHash: _ch, ...safeResult } = result as any;
+    return {
+      ...safeResult,
+      hasCanvasIntegrity: Boolean(_ch),
+    };
   }
 
   /**

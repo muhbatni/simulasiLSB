@@ -344,6 +344,9 @@ describe('Unit Test Modul Kriptografi & Steganografi LSB', () => {
       );
       expect(ctrlRes.isValid).toBe(false);
       expect(ctrlRes.status).toBe('MANIPULASI_TERDETEKSI');
+      expect(ctrlRes.storedHash).toBeUndefined();
+      expect(ctrlRes.recomputedHash).toBeUndefined();
+      expect(ctrlRes.canvasHash).toBeUndefined();
       expect(ctrlPrisma.createdLogs[0].verificationStatus).toBe('MANIPULASI_TERDETEKSI');
     });
   });
