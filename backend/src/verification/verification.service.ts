@@ -4,7 +4,6 @@ import {
   LsbSteganoService,
   VerificationResult,
 } from '../security/lsb-stego.service';
-import type { VerificationLog } from '@prisma/client';
 import { VerificationStatus } from '@prisma/client';
 
 @Injectable()
@@ -122,96 +121,6 @@ export class VerificationService {
     }
 
     return result;
-  }
-
-  // Filter Log Verifikasi
-  async getLogs(query?: {
-    status?: string;
-    q?: string;
-    startDate?: string;
-    endDate?: string;
-    limit?: number;
-  }): Promise<VerificationLog[]> {
-    const where: any = {};
-
-    if (query?.status) {
-      where.verificationStatus = query.status as VerificationStatus;
-    }
-
-    if (query?.q) {
-      const q = query.q.trim();
-      where.OR = [
-        { certificateNumber: { contains: q, mode: 'insensitive' } },
-        { recipientName: { contains: q, mode: 'insensitive' } },
-        { ipAddress: { contains: q, mode: 'insensitive' } },
-      ];
-    }
-
-    if (query?.startDate || query?.endDate) {
-      where.verifiedAt = {};
-      if (query?.startDate) {
-        where.verifiedAt.gte = new Date(query.startDate);
-      }
-      if (query?.endDate) {
-        where.verifiedAt.lte = new Date(query.endDate);
-      }
-    }
-
-    const limit = query?.limit ? Number(query.limit) : 200;
-
-    return this.prisma.verificationLog.findMany({
-      where,
-      orderBy: { verifiedAt: 'desc' },
-      take: limit,
-    });
-  }
-
-  // Ekspor CSV Log Verifikasi dengan perlindungan CSV Injection
-  async exportLogsToCsv(): Promise<string> {
-    const logs = await this.prisma.verificationLog.findMany({
-      orderBy: { verifiedAt: 'desc' },
-      take: 2000,
-    });
-
-    const headers = [
-      'ID Log',
-      'Waktu Verifikasi (WIB)',
-      'IP Pemohon',
-      'Nomor Sertifikat',
-      'Nama Penerima',
-      'Status Verifikasi',
-      'Latensi (ms)',
-      'Keterangan',
-      'Detail Audit',
-      'Hash SHA-256',
-    ];
-
-    // Sanitasi sel CSV terhadap serangan CSV Injection (awali tanda ' jika dimulai =, +, -, @)
-    const sanitizeCsvCell = (val: string | null | undefined): string => {
-      if (!val) return '""';
-      let clean = String(val);
-      if (/^[=+\-@]/.test(clean)) {
-        clean = `'${clean}`;
-      }
-      return `"${clean.replace(/"/g, '""')}"`;
-    };
-
-    const rows = logs.map((l) => {
-      return [
-        sanitizeCsvCell(l.id),
-        sanitizeCsvCell(new Date(l.verifiedAt).toLocaleString('id-ID')),
-        sanitizeCsvCell(l.ipAddress),
-        sanitizeCsvCell(l.certificateNumber || '-'),
-        sanitizeCsvCell(l.recipientName || '-'),
-        sanitizeCsvCell(l.verificationStatus),
-        sanitizeCsvCell(String(l.tVerifMs || 0)),
-        sanitizeCsvCell(l.message),
-        sanitizeCsvCell(l.detail || ''),
-        sanitizeCsvCell(l.storedHash || '-'),
-      ].join(',');
-    });
-
-    return [headers.join(','), ...rows].join('\n');
   }
 
   async getStats() {

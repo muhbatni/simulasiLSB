@@ -1,5 +1,5 @@
 <script setup>
-import { ref, onMounted, onUnmounted } from 'vue'
+import { ref, watch, onMounted, onUnmounted } from 'vue'
 import { useAuthStore } from '../stores/auth'
 import { useDialogStore } from '../stores/dialog'
 import {
@@ -23,10 +23,21 @@ const emit = defineEmits(['close', 'login-success'])
 
 const authStore = useAuthStore()
 const dialogStore = useDialogStore()
-const username = ref('admin')
-const password = ref('123')
+const username = ref('')
+const password = ref('')
 const isLoading = ref(false)
 const errorMessage = ref('')
+
+watch(
+  () => props.isOpen,
+  (open) => {
+    if (open) {
+      username.value = ''
+      password.value = ''
+      errorMessage.value = ''
+    }
+  }
+)
 
 const handleKeydown = (e) => {
   if (e.key === 'Escape' && props.isOpen) {
@@ -68,12 +79,6 @@ const handleLogin = async () => {
     isLoading.value = false
   }
 }
-
-const quickSelectUser = (u) => {
-  username.value = u
-  password.value = '123'
-  errorMessage.value = ''
-}
 </script>
 
 <template>
@@ -104,48 +109,22 @@ const quickSelectUser = (u) => {
               type="text"
               v-model="username"
               class="form-input with-icon"
-              placeholder="Contoh: admin atau 09020623041"
+              placeholder="Masukkan Username atau NIM"
             />
           </div>
         </div>
 
         <div class="form-group">
-          <div class="label-row">
-            <label class="form-label">Kata Sandi</label>
-            <span class="password-fixed-badge">Password tetap: <strong>123</strong></span>
-          </div>
+          <label class="form-label">Kata Sandi</label>
           <div class="input-icon-wrap">
             <KeyRound :size="18" class="input-icon" />
             <input
               type="password"
               v-model="password"
               class="form-input with-icon"
-              placeholder="123"
+              placeholder="Masukkan kata sandi"
             />
           </div>
-        </div>
-
-        <!-- Quick Select Chips for Convenience -->
-        <div class="quick-user-chips">
-          <span class="quick-hint">Pilih Akun Cepat:</span>
-          <button
-            type="button"
-            class="user-chip"
-            :class="{ active: username === 'admin' }"
-            @click="quickSelectUser('admin')"
-          >
-            <ShieldCheck :size="12" />
-            <span>Admin Prodi (`admin`)</span>
-          </button>
-          <button
-            type="button"
-            class="user-chip"
-            :class="{ active: username === '09020623041' }"
-            @click="quickSelectUser('09020623041')"
-          >
-            <UserCheck :size="12" />
-            <span>Mahasiswa (`09020623041`)</span>
-          </button>
         </div>
 
         <!-- Error Alert -->

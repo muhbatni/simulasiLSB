@@ -144,7 +144,7 @@ onUnmounted(() => {
       <div class="portal-header">
         <div class="badge badge-brand">
           <UserCheck :size="14" />
-          <span>PORTAL MAHASISWA &bull; SERTIFIKAT SAYA (F-08)</span>
+          <span>PORTAL MAHASISWA &bull; SERTIFIKAT SAYA</span>
         </div>
         <h2 class="portal-title">Arsip E-Sertifikat Mahasiswa Terverifikasi</h2>
         <p class="portal-desc">
@@ -156,7 +156,7 @@ onUnmounted(() => {
           <Lock :size="32" class="text-gold" />
           <h3 class="lp-title">Silakan Masuk untuk Mengakses Sertifikat Saya</h3>
           <p class="lp-sub">
-            Sesuai aturan keamanan (F-08), mahasiswa hanya dapat melihat dan mengunduh sertifikat miliknya sendiri berdasarkan NIM akun.
+            Sesuai aturan keamanan sistem, mahasiswa hanya dapat melihat dan mengunduh sertifikat miliknya sendiri berdasarkan NIM akun.
           </p>
           <button class="btn btn-primary" @click="emit('open-login')">
             <LogIn :size="16" />
@@ -319,7 +319,7 @@ onUnmounted(() => {
           <div class="verif-check-box">
             <div class="vcb-top">
               <div>
-                <h4 class="vcb-title">Uji Keabsahan Berkas di Peladen (F-08 Skenario 4)</h4>
+                <h4 class="vcb-title">Uji Keabsahan Berkas di Peladen</h4>
                 <p class="vcb-sub">Sistem akan mengekstrak bit LSB berkas tersimpan dan menghitung ulang hash SHA-256 deterministik.</p>
               </div>
               <button

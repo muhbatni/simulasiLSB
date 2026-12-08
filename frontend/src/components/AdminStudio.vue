@@ -55,8 +55,8 @@ const stats = ref(null)
 const logs = ref([])
 
 // Login State
-const loginUsername = ref('admin')
-const loginPassword = ref('123')
+const loginUsername = ref('')
+const loginPassword = ref('')
 const loginError = ref('')
 const isLoggingIn = ref(false)
 
@@ -78,10 +78,7 @@ const addRecipientError = ref('')
 
 // CSV Import Modal & Preview (F-05)
 const showCsvImportModal = ref(false)
-const csvTextInput = ref(`041/HIMAPROSIF/XI/2026/011,Dewi Lestari,09020623011,Peserta
-041/HIMAPROSIF/XI/2026/012,Bagus Setiawan,09020623012,Peserta
-041/HIMAPROSIF/XI/2026/013,Fitri Handayani,09020623013,Peserta
-041/HIMAPROSIF/XI/2026/014,Rizki Pratama,09020623014,Pemateri`)
+const csvTextInput = ref('')
 const csvFile = ref(null)
 const isPreviewingCsv = ref(false)
 const isImportingCsv = ref(false)
@@ -113,11 +110,11 @@ const formatEventTime = (start, end) => {
 // Event Form & Editing (F-03)
 const newEventForm = ref({
   eventName: '',
-  eventDate: new Date().toISOString().split('T')[0],
-  startTime: '08:00',
-  endTime: '12:00',
-  organizer: 'Program Studi Sistem Informasi UIN Sunan Ampel Surabaya',
-  certificatePrefix: '041/HIMAPROSIF/XI/2026/',
+  eventDate: '',
+  startTime: '',
+  endTime: '',
+  organizer: '',
+  certificatePrefix: '',
 })
 const newEventTemplate = ref(null)
 const isCreatingEvent = ref(false)
@@ -125,8 +122,8 @@ const isCreatingEvent = ref(false)
 // Instant Single Generator Form (Legacy support)
 const genForm = ref({
   eventId: '',
-  recipientName: 'Muhammad Raihan',
-  recipientIdentifier: '09020623099',
+  recipientName: '',
+  recipientIdentifier: '',
   recipientRole: 'Peserta',
   certificateNumber: '',
   resolution: '1080p',
@@ -149,8 +146,8 @@ const nextCertSpoiler = computed(() => {
   if (selectedEventForGen.value.nextCertificateNumber) {
     return selectedEventForGen.value.nextCertificateNumber
   }
-  const prefix = selectedEventForGen.value.certificatePrefix || '041/HIMAPROSIF/XI/2026/'
-  return prefix + '001'
+  const prefix = selectedEventForGen.value.certificatePrefix || ''
+  return prefix ? prefix + '001' : ''
 })
 
 // Status penguncian dan nomor spoiler untuk Modal Tambah Penerima
@@ -163,8 +160,8 @@ const currentEventNextSpoiler = computed(() => {
   if (currentEvent.value.nextCertificateNumber) {
     return currentEvent.value.nextCertificateNumber
   }
-  const prefix = currentEvent.value.certificatePrefix || '041/HIMAPROSIF/XI/2026/'
-  return prefix + '001'
+  const prefix = currentEvent.value.certificatePrefix || ''
+  return prefix ? prefix + '001' : ''
 })
 
 // Audit Logs Filter (F-11)
@@ -284,9 +281,17 @@ const loadDashboardData = async () => {
     certificates.value = certsRes.data
     stats.value = statsRes.data
 
-    if (events.value.length > 0 && !selectedEventId.value) {
-      selectedEventId.value = events.value[0].id
-      genForm.value.eventId = events.value[0].id
+    if (events.value.length > 0) {
+      if (!selectedEventId.value || !events.value.some((e) => e.id === selectedEventId.value)) {
+        selectedEventId.value = events.value[0].id
+      }
+      if (!genForm.value.eventId || !events.value.some((e) => e.id === genForm.value.eventId)) {
+        genForm.value.eventId = events.value[0].id
+      }
+    } else {
+      selectedEventId.value = ''
+      selectedEventRecipients.value = []
+      genForm.value.eventId = ''
     }
 
     if (selectedEventId.value) {
@@ -455,6 +460,7 @@ const handleExecuteCsvImport = async () => {
     showCsvImportModal.value = false
     csvPreviewData.value = null
     csvFile.value = null
+    csvTextInput.value = ''
     await loadRecipients(selectedEventId.value)
     dialog.success('Impor massal penerima berhasil disimpan dengan status Belum Terbit!')
   } catch (err) {
@@ -595,10 +601,11 @@ const handleCreateEvent = async () => {
     const hadTemplate = !!newEventTemplate.value
 
     newEventForm.value.eventName = ''
-    newEventForm.value.eventDate = new Date().toISOString().split('T')[0]
-    newEventForm.value.startTime = '08:00'
-    newEventForm.value.endTime = '12:00'
-    newEventForm.value.certificatePrefix = '041/HIMAPROSIF/XI/2026/'
+    newEventForm.value.eventDate = ''
+    newEventForm.value.startTime = ''
+    newEventForm.value.endTime = ''
+    newEventForm.value.organizer = ''
+    newEventForm.value.certificatePrefix = ''
     newEventTemplate.value = null
     await loadDashboardData()
     dialog.success('Agenda kegiatan berhasil ditambahkan!')
@@ -639,7 +646,7 @@ const openEditEventModal = (event) => {
     startTime: event.startTime || '',
     endTime: event.endTime || '',
     organizer: event.organizer || '',
-    certificatePrefix: event.certificatePrefix || '041/HIMAPROSIF/XI/2026/',
+    certificatePrefix: event.certificatePrefix || '',
     templateImagePath: event.templateImagePath || '',
     templatePositions: event.templatePositions || null,
   }
@@ -1316,10 +1323,6 @@ onUnmounted(() => {
               <span>{{ isLoggingIn ? 'Memverifikasi...' : 'Masuk Dashboard' }}</span>
             </button>
           </form>
-
-          <div class="demo-creds-hint">
-            <span>Login Admin: <strong>admin</strong> (Prodi) &bull; Password: <strong>123</strong></span>
-          </div>
         </div>
       </div>
 
@@ -1772,7 +1775,12 @@ onUnmounted(() => {
 
                 <div class="form-group">
                   <label class="form-label">Instansi Penyelenggara</label>
-                  <input type="text" v-model="newEventForm.organizer" class="form-input" />
+                  <input
+                    type="text"
+                    v-model="newEventForm.organizer"
+                    class="form-input"
+                    placeholder="Contoh: Program Studi Sistem Informasi UIN Sunan Ampel Surabaya"
+                  />
                 </div>
 
                 <div class="form-group">
@@ -1878,6 +1886,7 @@ onUnmounted(() => {
                 <div class="form-group">
                   <label class="form-label">Pilih Agenda Kegiatan</label>
                   <select v-model="genForm.eventId" class="form-select">
+                    <option value="" disabled>-- Pilih Agenda Kegiatan --</option>
                     <option v-for="e in events" :key="e.id" :value="e.id">
                       {{ e.eventName }} ({{ formatDateOnly(e.eventDate) }}{{ e.startTime ? ' ' + e.startTime : '' }})
                     </option>
@@ -1887,11 +1896,11 @@ onUnmounted(() => {
                 <div class="grid-2-col-sm">
                   <div class="form-group">
                     <label class="form-label">Nama Lengkap Penerima</label>
-                    <input type="text" v-model="genForm.recipientName" class="form-input" />
+                    <input type="text" v-model="genForm.recipientName" class="form-input" placeholder="Masukkan nama lengkap" />
                   </div>
                   <div class="form-group">
                     <label class="form-label">NIM / Identifikasi</label>
-                    <input type="text" v-model="genForm.recipientIdentifier" class="form-input" />
+                    <input type="text" v-model="genForm.recipientIdentifier" class="form-input" placeholder="Masukkan NIM / ID" />
                   </div>
                 </div>
 
@@ -1935,7 +1944,7 @@ onUnmounted(() => {
                     🔒 <strong>Nomor Dinonaktifkan:</strong> Telah diatur pada manajemen event. Sertifikat ini otomatis akan diterbitkan dengan nomor: <strong class="text-white">{{ nextCertSpoiler }}</strong>.
                   </small>
                   <small v-else class="form-hint">
-                    Kosongkan untuk penomoran otomatis berurutan sesuai pola agenda event: <code>{{ selectedEventForGen?.certificatePrefix || '041/HIMAPROSIF/XI/2026/' }}001</code>
+                    Kosongkan untuk penomoran otomatis berurutan sesuai pola agenda event yang dipilih.
                   </small>
                 </div>
 

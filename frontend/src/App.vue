@@ -104,7 +104,7 @@ onMounted(async () => {
       <template v-else-if="activeTab === 'student'">
         <StudentPortal
           :user="currentUser"
-          :initial-query="currentUser?.role === 'mahasiswa' ? currentUser.username : ''"
+          :initial-query="''"
           @open-login="openLoginModal"
         />
       </template>
